@@ -1,0 +1,21 @@
+services:
+  jellyfin:
+    image: jellyfin/jellyfin:12.4@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771
+    ports:
+      - "${LAB_LAN_IP:?set LAB_LAN_IP}:18097:8096"
+    environment:
+      TZ: Asia/Shanghai
+    volumes:
+      - ${LAB_DIR:?set LAB_DIR}/config:/config
+      - ${LAB_DIR}/cache:/cache
+      - ${LAB_DIR}/movies:/movies
+  meilisearch:
+    image: getmeili/meilisearch:v1.56.2@sha256:9600db22be3fcbf3d506176d3a73dd70a65c5719d9aa1d2837355b75afb8f4fb
+    ports:
+      - 127.0.0.1:17700:7700
+    environment:
+      MEILI_ENV: production
+      MEILI_MASTER_KEY: ${LAB_MEILI_KEY:?set LAB_MEILI_KEY}
+      MEILI_NO_ANALYTICS: "true"
+    volumes:
+      - ${LAB_DIR}/meili:/meili_data
