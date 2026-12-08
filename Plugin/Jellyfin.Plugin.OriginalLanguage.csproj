@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Reference Include="$(JellyfinServerDir)/MediaBrowser.Common.dll" Private="false" />
+    <Reference Include="$(JellyfinServerDir)/MediaBrowser.Controller.dll" Private="false" />
+    <Reference Include="$(JellyfinServerDir)/MediaBrowser.Model.dll" Private="false" />
+    <Reference Include="$(JellyfinServerDir)/MediaBrowser.Providers.dll" Private="false" />
+    <Reference Include="$(JellyfinServerDir)/Jellyfin.Data.dll" Private="false" />
+    <Reference Include="$(JellyfinServerDir)/TMDbLib.dll" Private="false" />
+  </ItemGroup>
+  <Target Name="CheckServerReferences" BeforeTargets="ResolveAssemblyReferences" Condition="!Exists('$(JellyfinServerDir)/MediaBrowser.Providers.dll')">
+    <Error Text="Set JellyfinServerDir to the Jellyfin 12.4 server assembly directory." />
+  </Target>
+</Project>

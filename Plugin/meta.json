@@ -1,0 +1,11 @@
+{
+  "guid": "3bbbd7e4-30b4-4dad-a60a-9d53963edcce",
+  "name": "Original Language Metadata",
+  "description": "Fetch movie metadata in the verified TMDb original language.",
+  "category": "Metadata",
+  "version": "1.0.0.0",
+  "targetAbi": "12.4.0.0",
+  "status": "Active",
+  "autoUpdate": false,
+  "assemblies": ["Jellyfin.Plugin.OriginalLanguage.dll"]
+}
