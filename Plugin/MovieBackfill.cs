@@ -43,6 +43,7 @@ public sealed class MovieBackfill(
     ILibraryManager library,
     IProviderManager providers,
     TmdbClientManager tmdb,
+    FirstImportLanguage preferences,
     ILogger<MovieBackfill> logger)
 {
     private const int MaxBatchSize = 5;
@@ -232,7 +233,7 @@ public sealed class MovieBackfill(
     private string? GetSkipReason(Movie movie, HashSet<string> sharedPaths, out string? nfoPath)
     {
         nfoPath = null;
-        if (movie.IsLocked || !string.IsNullOrWhiteSpace(movie.PreferredMetadataLanguage))
+        if (movie.IsLocked || preferences.HasExplicitPreference(movie))
         {
             return "Movie is locked or has a per-movie metadata language.";
         }

@@ -109,7 +109,7 @@ public abstract class OriginalLanguageTvProvider<T, TInfo>(
             FirstVideoImport.UseOriginalNames(localized, cast);
             if (!incomingNfo)
             {
-                imports.Track(info.Path, localized);
+                imports.Track(info.Path, localized, localized.Item is Series ? (info, baseline.Item, locale) : null);
             }
             return localized;
         }

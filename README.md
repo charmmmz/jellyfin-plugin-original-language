@@ -22,6 +22,8 @@ Keep the `original-language-backfill/backfill-only` file as a fallback. Place `n
 
 First-import mode also checks Jellyfin's last refresh timestamp. Explicit item language settings retain their existing behavior. Supplied NFOs can be localized through the first-import option below. Remove `pilotPath` to allow first imports throughout the configured movie roots, or move `new-movies.json` aside to return the provider to backfill-only operation.
 
+On the first import of a reliably matched movie or series, the plugin fills a blank **Preferred download language** with the original language. Jellyfin uses this preference for future metadata requests and for artwork when an image fetcher such as **TheMovieDb** is enabled. Seasons and episodes can inherit the series preference. The plugin records automatic preferences by Jellyfin item ID under `original-language-backfill/preferred-languages`, including the TMDb ID used to determine the value.
+
 ## TV, Anime, and Concerts
 
 For first imports outside the Movies library, put `new-library-video.json` beside `new-movies.json`. Set `libraries.television` and `libraries.concerts` to the corresponding absolute container roots. Under `existingPaths`, list already indexed paths by Jellyfin item type (`Series`, `Season`, `Episode`, and `MusicVideo`). The provider also checks the existing item’s last refresh time.
@@ -30,7 +32,7 @@ Select **TMDb (Original Language)** for Series, Season, and Episode in the TV li
 
 ## Localize a supplied NFO on first import
 
-Create a `rewrite-incoming-nfo` marker beside the first-import settings. The plugin atomically replaces the supplied file before Jellyfin reads it for the first time. Only unlocked files with a verifiable match are changed. The plugin uses IDs from the sidecar or the media item, and checks series, season, and episode identifiers before using TV metadata. If the original-language source lacks a field, the supplied value remains. Existing media, shared or ambiguous sidecars, and unmatched files retain their normal behavior.
+Create a `rewrite-incoming-nfo` marker beside the first-import settings. The plugin atomically replaces the supplied file before Jellyfin reads it for the first time. Only unlocked files with a verifiable match are changed. The plugin uses IDs from the sidecar or the media item, and checks series, season, and episode identifiers before using TV metadata. A supplied `<language>` preference is preserved when other metadata is localized. If the original-language source lacks a field, the supplied value remains. Existing media, shared or ambiguous sidecars, and unmatched files retain their normal behavior.
 
 ## Backfill existing movies
 

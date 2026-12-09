@@ -17,7 +17,8 @@ using Microsoft.Extensions.Logging;
 namespace Jellyfin.Plugin.OriginalLanguage;
 
 public sealed class TelevisionBackfill(
-    IServerApplicationPaths paths, ILibraryManager library, ILibraryMonitor monitor, ILogger<TelevisionBackfill> logger) : IScheduledTask
+    IServerApplicationPaths paths, ILibraryManager library, ILibraryMonitor monitor, FirstImportLanguage preferences,
+    ILogger<TelevisionBackfill> logger) : IScheduledTask
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
     private readonly string _config = Path.Combine(paths.DataPath, "original-language-backfill", "new-library-video.json");
@@ -145,10 +146,10 @@ public sealed class TelevisionBackfill(
         return updated;
     }
 
-    private static string? Check(BaseItem? item, Row row, string[] roots)
+    private string? Check(BaseItem? item, Row row, string[] roots)
     {
         if (item is null || item.Path != row.Path || item.IsVirtualItem || item.IsLocked || item.LockedFields.Length != 0
-            || !string.IsNullOrWhiteSpace(item.PreferredMetadataLanguage) || Read(item) != row.Before
+            || preferences.HasExplicitPreference(item) || Read(item) != row.Before
             || !roots.Any(root => item.Path.StartsWith(root, StringComparison.Ordinal))
             || item is Video video && (video.PrimaryVersionId.HasValue || video.LocalAlternateVersions.Length > 0))
         {

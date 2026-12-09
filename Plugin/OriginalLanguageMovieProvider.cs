@@ -19,6 +19,7 @@ public sealed class OriginalLanguageMovieProvider(
     TmdbClientManager tmdb,
     IHttpClientFactory httpClientFactory,
     MovieCreditsBeforeNfo movieCredits,
+    FirstImportLanguage preferences,
     ILogger<OriginalLanguageMovieProvider> logger)
     : IRemoteMetadataProvider<Movie, MovieInfo>, IHasOrder
 {
@@ -54,7 +55,8 @@ public sealed class OriginalLanguageMovieProvider(
     {
         var existing = string.IsNullOrEmpty(info.Path) ? null : libraryManager.FindByPath(info.Path, null) as Movie;
         var settingsPath = Path.Combine(_settingsDirectory, "new-movies.json");
-        if (File.Exists(settingsPath))
+        var firstImport = File.Exists(settingsPath);
+        if (firstImport)
         {
             var settings = JsonSerializer.Deserialize<NewMovies>(File.ReadAllBytes(settingsPath), Json);
             if (settings is null || !IsFirstImport(info, existing, settings)
@@ -115,7 +117,8 @@ public sealed class OriginalLanguageMovieProvider(
             await ApplyOriginalCastNames(localized, tmdbId, locale, info.MetadataCountryCode, cancellationToken).ConfigureAwait(false);
             if (!incomingNfo)
             {
-                movieCredits.Track(info.Path, tmdbId, localized.People);
+                var preferred = firstImport ? preferences.VerifiedLocale(info, baseline.Item, locale) : null;
+                movieCredits.Track(info.Path, tmdbId, localized.People, preferred);
             }
             logger.LogInformation("Selected original locale {Locale} for TMDb movie {MovieId}", locale, tmdbId);
             return localized;

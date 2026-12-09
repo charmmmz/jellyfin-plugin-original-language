@@ -17,7 +17,7 @@ using Microsoft.Extensions.Logging;
 namespace Jellyfin.Plugin.OriginalLanguage;
 
 public sealed class IncomingNfoLocalizer(
-    IServerApplicationPaths paths, ILibraryMonitor monitor, ILogger<IncomingNfoLocalizer> logger)
+    IServerApplicationPaths paths, ILibraryMonitor monitor, FirstImportLanguage preferences, ILogger<IncomingNfoLocalizer> logger)
 {
     private readonly string _directory = Path.Combine(paths.DataPath, "original-language-backfill");
     private static readonly StringComparer IgnoreCase = StringComparer.OrdinalIgnoreCase;
@@ -141,10 +141,6 @@ public sealed class IncomingNfoLocalizer(
         SetText(root, data.OriginalLanguage, "originallanguage");
         SetText(root, data.Overview, "plot", "outline", "review");
         SetText(root, data.Tagline, "tagline");
-        if (Elements(root, "language").Any())
-        {
-            SetText(root, OriginalLanguageMovieProvider.GetLocale(data.OriginalLanguage, null), "language");
-        }
 
         if (!info.ProviderIds.ContainsKey("Tmdb"))
         {
@@ -152,22 +148,34 @@ public sealed class IncomingNfoLocalizer(
         }
 
         UpdateCast(root, result.People ?? []);
-        if (XNode.DeepEquals(nfo, originalXml))
+        var locale = item is Movie or Series && string.IsNullOrWhiteSpace(item.PreferredMetadataLanguage)
+            && Elements(root, "language").All(e => string.IsNullOrWhiteSpace(e.Value))
+            ? OriginalLanguageMovieProvider.GetLocale(data.OriginalLanguage, info.MetadataLanguage)
+            : null;
+        if (locale is null && XNode.DeepEquals(nfo, originalXml))
         {
             item.OriginalLanguage = data.OriginalLanguage;
             return ItemUpdateType.None;
         }
 
-        var modified = MovieBackfill.SerializeNfo(nfo);
         cancellationToken.ThrowIfCancellationRequested();
         monitor.ReportFileSystemChangeBeginning(path);
         try
         {
             if (File.ReadAllBytes(path).AsSpan().SequenceEqual(original))
             {
-                MovieBackfill.WriteAtomic(path, modified, File.GetLastWriteTimeUtc(path));
+                if (locale is not null && preferences.TryRecord(item, tmdb, locale))
+                {
+                    SetText(root, locale, "language");
+                }
+
+                if (!XNode.DeepEquals(nfo, originalXml))
+                {
+                    MovieBackfill.WriteAtomic(path, MovieBackfill.SerializeNfo(nfo), File.GetLastWriteTimeUtc(path));
+                    logger.LogInformation("Localized an incoming {Type} NFO for TMDb {Id} before its first import", typeof(T).Name, tmdb);
+                }
+
                 item.OriginalLanguage = data.OriginalLanguage;
-                logger.LogInformation("Localized an incoming {Type} NFO for TMDb {Id} before its first import", typeof(T).Name, tmdb);
             }
         }
         finally
@@ -284,8 +292,9 @@ public abstract class IncomingNfoProvider<T, TInfo>(
 }
 
 public sealed class IncomingMovieNfo(IncomingNfoLocalizer nfo, IServerApplicationPaths paths, ILibraryManager library,
-    TmdbClientManager tmdb, IHttpClientFactory http, MovieCreditsBeforeNfo credits, ILogger<OriginalLanguageMovieProvider> logger)
-    : IncomingNfoProvider<Movie, MovieInfo>(nfo, new OriginalLanguageMovieProvider(paths, library, tmdb, http, credits, logger).GetIncomingNfoMetadata);
+    TmdbClientManager tmdb, IHttpClientFactory http, MovieCreditsBeforeNfo credits, FirstImportLanguage preferences,
+    ILogger<OriginalLanguageMovieProvider> logger)
+    : IncomingNfoProvider<Movie, MovieInfo>(nfo, new OriginalLanguageMovieProvider(paths, library, tmdb, http, credits, preferences, logger).GetIncomingNfoMetadata);
 
 public sealed class IncomingSeriesNfo(IncomingNfoLocalizer nfo, ILibraryManager library, IHttpClientFactory http, TmdbClientManager tmdb, FirstVideoImport imports)
     : IncomingNfoProvider<Series, SeriesInfo>(nfo, new OriginalLanguageSeriesProvider(library, http, tmdb, imports).GetIncomingNfoMetadata);

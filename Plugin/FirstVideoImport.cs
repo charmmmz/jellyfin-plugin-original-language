@@ -15,7 +15,7 @@ using MediaBrowser.Model.Providers;
 
 namespace Jellyfin.Plugin.OriginalLanguage;
 
-public sealed class FirstVideoImport(IServerApplicationPaths paths, ILibraryManager library)
+public sealed class FirstVideoImport(IServerApplicationPaths paths, ILibraryManager library, FirstImportLanguage preferences)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private readonly string _path = Path.Combine(paths.DataPath, "original-language-backfill", "new-library-video.json");
@@ -45,23 +45,29 @@ public sealed class FirstVideoImport(IServerApplicationPaths paths, ILibraryMana
             && (incomingNfo || !IncomingNfoLocalizer.Sidecars<T>(path).Any(File.Exists));
     }
 
-    public void Track<T>(string path, MetadataResult<T> result) where T : BaseItem
+    public void Track<T>(string path, MetadataResult<T> result, (ItemLookupInfo Lookup, BaseItem Match, string Locale)? preference = null)
+        where T : BaseItem
     {
         if (result.Item.TryGetProviderId(MetadataProvider.Tmdb, out var providerId))
         {
-            _pending[(typeof(T), path)] = new PendingNfo(providerId, result.People ?? []);
+            var language = preference is { } candidate
+                ? preferences.VerifiedLocale(candidate.Lookup, candidate.Match, candidate.Locale)
+                : null;
+            _pending[(typeof(T), path)] = new PendingNfo(providerId, result.People ?? [], language);
         }
     }
 
-    public async Task SaveAsync<T>(T item, IProviderManager providers, CancellationToken cancellationToken) where T : BaseItem
+    public async Task<ItemUpdateType> SaveAsync<T>(T item, IProviderManager providers, bool automated,
+        CancellationToken cancellationToken) where T : BaseItem
     {
         if (string.IsNullOrEmpty(item.Path) || !_pending.TryRemove((typeof(T), item.Path), out var result)
             || item.GetProviderId(MetadataProvider.Tmdb) != result.TmdbId || item.IsLocked || item.IsVirtualItem
             || IncomingNfoLocalizer.Sidecars<T>(item.Path).Any(File.Exists))
         {
-            return;
+            return ItemUpdateType.None;
         }
 
+        var updatedPreference = automated && preferences.TryApply(item, result.TmdbId, result.PreferredLanguage);
         if (result.People.Count > 0)
         {
             await library.UpdatePeopleAsync(item, result.People, cancellationToken).ConfigureAwait(false);
@@ -74,6 +80,8 @@ public sealed class FirstVideoImport(IServerApplicationPaths paths, ILibraryMana
         {
             await saver.SaveAsync(item, cancellationToken).ConfigureAwait(false);
         }
+
+        return updatedPreference ? ItemUpdateType.MetadataImport : ItemUpdateType.None;
     }
 
     public static void UseOriginalNames<T>(MetadataResult<T> result, IEnumerable<(int Id, string? Name)> choices) where T : BaseItem
@@ -103,18 +111,15 @@ public sealed class FirstVideoImport(IServerApplicationPaths paths, ILibraryMana
     }
 
     private sealed record Settings(Dictionary<string, string[]> Libraries, Dictionary<string, HashSet<string>> ExistingPaths);
-    private sealed record PendingNfo(string TmdbId, IReadOnlyList<PersonInfo> People);
+    private sealed record PendingNfo(string TmdbId, IReadOnlyList<PersonInfo> People, string? PreferredLanguage);
 }
 
 public abstract class FirstImportNfoProvider<T>(FirstVideoImport imports, IProviderManager providers) : ICustomMetadataProvider<T>
     where T : BaseItem
 {
     public string Name => "Original Language First Import NFO";
-    public async Task<ItemUpdateType> FetchAsync(T item, MetadataRefreshOptions options, CancellationToken ct)
-    {
-        await imports.SaveAsync(item, providers, ct).ConfigureAwait(false);
-        return ItemUpdateType.None;
-    }
+    public Task<ItemUpdateType> FetchAsync(T item, MetadataRefreshOptions options, CancellationToken ct)
+        => imports.SaveAsync(item, providers, options.IsAutomated, ct);
 }
 
 public sealed class FirstSeriesNfo(FirstVideoImport imports, IProviderManager providers) : FirstImportNfoProvider<Series>(imports, providers);
